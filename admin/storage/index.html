@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Storage | LWTC Financial Aid administration</title><meta name="robots" content="noindex">
+<link rel="icon" type="image/png" href="../../assets/fav.png">
+<link rel="stylesheet" href="../../assets/brand-fonts.css"><link rel="stylesheet" href="../../assets/admin.css?v=20261210">
+<style>
+.chk-row{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;padding:10px 0;border-top:1px solid var(--line)}
+.chk-row:first-child{border-top:0}
+.pill{display:inline-block;min-width:64px;text-align:center;padding:2px 10px;border-radius:999px;font-weight:700;font-size:13px}
+.pill.ok{background:#E8F3E1;color:#25501A}.pill.warn{background:#FFF1D6;color:#5A3A00}.pill.fail{background:#FBE4E2;color:#7A1510}.pill.idle{background:#EEE;color:#444}
+.opts{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.opt{border:2px solid var(--line);border-radius:12px;padding:14px 16px;background:#fff}
+.opt.on{border-color:var(--ink)}
+.opt h3{margin:0 0 6px;font-size:18px}
+pre.sql{white-space:pre-wrap;font-size:12px;background:#F5F4F2;padding:10px;border-radius:8px;overflow:auto}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="bar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div class="wrap">
+  <header class="top"><a href="../../" aria-label="Financial Aid home"><span class="logo" role="img" aria-label="Lorenzo Walker Technical College"></span></a><div class="who">Signing in…</div></header>
+  <nav class="main" aria-label="Administration"></nav>
+  <main id="main">
+    <h1>Storage</h1>
+    <p class="sub">Choose where student submissions are kept, and check that the site is set up correctly. You can switch between the two at any time. Settings, forms and roles stay in Cloudflare KV, and uploaded documents stay in Cloudflare R2, either way.</p>
+    <div id="errs"></div>
+    <div id="current" class="card"></div>
+    <h2>Configuration check</h2>
+    <p class="sub">Runs a real test of each connection: a test value is written, read back and removed. Nothing a student entered is touched.</p>
+    <div class="card"><div class="toolbar"><button class="btn" id="verify" type="button">Check the configuration</button> <button class="btn alt" id="setup" type="button">Create the D1 tables</button></div><div id="results" aria-live="polite"></div></div>
+    <h2>Where submissions are kept</h2>
+    <div class="opts" id="opts"></div>
+    <h2>Copy SharePoint records into D1</h2>
+    <div class="card" id="importCard"></div>
+    <details class="card" style="margin-top:16px"><summary><strong>The D1 table (SQL)</strong></summary><p class="hint">“Create the D1 tables” runs exactly this. It is safe to run again.</p><pre class="sql" id="sql"></pre></details>
+  </main>
+</div>
+<script src="../../assets/admin.js?v=20261210"></script>
+<script>
+(function(){
+  var el=ADM.el,$=ADM.$,S=null,LAST=null,canManage=false;
+  var NAME={flow:'Power Automate flow (SharePoint)',d1:'Cloudflare D1'};
+  function pill(st){return el('span','pill '+st,{ok:'OK',warn:'Check',fail:'Problem',idle:'Not run'}[st]||st)}
+  function showChecks(list){
+    var box=$('#results');box.textContent='';
+    list.forEach(function(c){var r=el('div','chk-row');r.appendChild(pill(c.status));var t=el('div');t.appendChild(el('strong',null,c.label));t.appendChild(el('div','muted small',c.detail));r.appendChild(t);box.appendChild(r)});
+  }
+  function drawCurrent(){
+    var c=$('#current');c.textContent='';var cfg=S.config;
+    var b=el('div','banner '+(cfg.backend==='d1'?'info':'ok'));b.textContent='Submissions are currently stored in: '+NAME[cfg.backend];c.appendChild(b);
+    var bd=S.bindings,line=[['Settings (KV)',bd.kv],['Database (D1)',bd.d1],['Documents (R2)',bd.r2],['Flow URL and secret',bd.flow]];
+    var ul=el('ul');line.forEach(function(x){ul.appendChild(el('li',null,x[0]+': '+(x[1]?'connected':'not connected')))});c.appendChild(ul);
+    if(cfg.updatedBy)c.appendChild(el('p','hint','Last changed by '+cfg.updatedBy+' on '+ADM.fmt(cfg.updatedAt)+(cfg.note?' — '+cfg.note:'')+'.'));
+    else c.appendChild(el('p','hint','Never changed: the site is still using its original route (the Power Automate flow).'));
+    $('#sql').textContent=S.schema.join(';\n\n')+';';
+  }
+  function drawOpts(){
+    var host=$('#opts');host.textContent='';
+    [['flow','Power Automate flow (SharePoint)','Submissions are written to and read from the SharePoint list by the flow. This is how the site has always worked.'],
+     ['d1','Cloudflare D1','Submissions are kept in a Cloudflare D1 database. The flow is no longer needed to save or list them; it remains only as an email fallback. Emails are sent by Resend (or the flow’s email action).']].forEach(function(o){
+      var on=S.config.backend===o[0],d=el('div','opt'+(on?' on':''));d.appendChild(el('h3',null,o[1]));d.appendChild(el('p',null,o[2]));
+      if(on)d.appendChild(el('p','banner ok','In use now'));
+      else{var b=el('button','btn','Switch to '+o[1]);b.type='button';b.disabled=!canManage;b.addEventListener('click',function(){doSwitch(o[0])});d.appendChild(b)}
+      host.appendChild(d);
+    });
+  }
+  function doSwitch(to){
+    var body=el('div');
+    body.appendChild(el('p',null,'The site will run a configuration check first, and only switches if everything it needs is working.'));
+    body.appendChild(el('p',null,to==='d1'
+      ?'From the moment you switch, new submissions go to D1 and the staff console shows what is in D1. Records already in SharePoint are not copied automatically (use “Copy SharePoint records into D1” first if you want them in the console). Nothing in SharePoint is deleted.'
+      :'From the moment you switch, new submissions go to the SharePoint list through the flow, and the staff console shows what is in SharePoint. Records saved in D1 stay in D1 and are not shown until you switch back.'));
+    var note=el('input');note.type='text';note.maxLength=300;body.appendChild(ADM.field('Note for the activity log (optional)',note,null,'swnote'));
+    ADM.dialog('Switch to '+NAME[to]+'?',body,[{label:'Cancel',alt:true},{label:'Check and switch',keep:true,onClick:function(d){
+      var btn=d.querySelector('.df .btn:last-child');btn.disabled=true;btn.textContent='Checking…';
+      ADM.api('/api/admin/storage/switch',{body:{backend:to,confirm:true,baseVersion:S.config.version,note:note.value}}).then(function(j){
+        d.close();ADM.toast('Switched to '+NAME[to]+'.');if(j.checks)showChecks(j.checks);return load();
+      }).catch(function(e){
+        d.close();
+        if(e&&e.error==='not_ready'){showChecks(e.checks);$('#errs').textContent='';$('#errs').appendChild(el('div','banner bad','Not switched: the configuration check found a problem (see the list below). Fix it, then try again.'));window.scrollTo(0,$('#results').offsetTop-80)}
+        else if(e&&e.error==='stale'){ADM.toast('Someone else changed this just now. Reloading.',true);load()}
+        else ADM.toast(ADM.errText(e),true);
+      });return false}}]);
+  }
+  function drawImport(){
+    var c=$('#importCard');c.textContent='';
+    c.appendChild(el('p',null,'One-time copy of the submissions already in the SharePoint list into D1 (status, balance, notes and review details included). Records already in D1 are skipped, so it is safe to run again. Nothing is changed or removed in SharePoint.'));
+    var b=el('button','btn alt','Copy SharePoint records into D1');b.type='button';b.disabled=!canManage;
+    var out=el('div');
+    b.addEventListener('click',function(){
+      b.disabled=true;b.textContent='Copying…';out.textContent='';
+      ADM.api('/api/admin/storage/import',{body:{}}).then(function(j){out.appendChild(el('div','banner ok',j.imported+' record'+(j.imported===1?'':'s')+' copied, '+j.skipped+' already in D1 (of '+j.total+' in SharePoint). D1 now holds '+j.schema.count+'.'))})
+      .catch(function(e){var m=e&&e.error==='no_schema'?'Create the D1 tables first.':e&&e.error==='d1_missing'?'No D1 database is bound as DB.':e&&e.error==='upstream'?'The flow didn’t answer, so SharePoint couldn’t be read.':ADM.errText(e);out.appendChild(el('div','banner bad',m))})
+      .then(function(){b.disabled=!canManage;b.textContent='Copy SharePoint records into D1'});
+    });
+    c.appendChild(b);c.appendChild(out);
+  }
+  function load(){
+    return ADM.api('/api/admin/storage').then(function(j){S=j;canManage=!!j.canManage;drawCurrent();drawOpts();drawImport();
+      $('#verify').disabled=!canManage;$('#setup').disabled=!canManage;
+      if(!canManage)$('#main .sub').appendChild(document.createTextNode(' You can look but not change this (you need the “Change where submissions are stored” permission).'));
+    });
+  }
+  $('#verify').addEventListener('click',function(){
+    var b=$('#verify');b.disabled=true;b.textContent='Checking…';
+    ADM.api('/api/admin/storage/verify',{body:{}}).then(function(j){LAST=j;showChecks(j.checks);
+      var v=el('div','banner '+(j.readyForD1?'ok':'warn'),(j.readyForD1?'Ready for D1. ':'Not ready for D1 yet. ')+(j.readyForFlow?'Ready for the Power Automate flow.':'The flow route isn’t ready.'));
+      $('#results').insertBefore(v,$('#results').firstChild)})
+    .catch(function(e){ADM.toast(ADM.errText(e),true)}).then(function(){b.disabled=!canManage;b.textContent='Check the configuration'});
+  });
+  $('#setup').addEventListener('click',function(){
+    var b=$('#setup');b.disabled=true;
+    ADM.api('/api/admin/storage/setup',{body:{}}).then(function(j){ADM.toast('D1 tables are in place ('+j.schema.count+' submissions).');$('#verify').click()})
+    .catch(function(e){ADM.toast(e&&e.error==='d1_missing'?'No D1 database is bound as DB yet. Bind it under the Worker’s Settings > Bindings.':ADM.errText(e),true)}).then(function(){b.disabled=!canManage});
+  });
+  ADM.init({page:'storage',need:null}).then(function(){
+    if(!(ADM.can('storage.view')||ADM.can('storage.manage'))){var m=$('main');m.textContent='';m.appendChild(el('h1',null,'No access to this area'));m.appendChild(el('p','sub','Your role doesn’t include Storage.'));return}
+    return load();
+  }).catch(function(e){if(e&&!e.auth&&!e.forbidden)ADM.toast(ADM.errText(e),true)});
+})();
+</script>
+</body>
+</html>
