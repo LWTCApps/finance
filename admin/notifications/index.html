@@ -4,7 +4,29 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Notifications | LWTC Financial Aid administration</title><meta name="robots" content="noindex">
 <link rel="icon" type="image/png" href="../../assets/fav.png">
-<link rel="stylesheet" href="../../assets/brand-fonts.css"><link rel="stylesheet" href="../../assets/admin.css?v=20261102">
+<link rel="stylesheet" href="../../assets/brand-fonts.css"><link rel="stylesheet" href="../../assets/admin.css?v=20261210">
+<style>
+.subtabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 20px}
+.subtabs button{font:inherit;font-weight:700;font-size:14px;padding:8px 18px;min-height:40px;border-radius:999px;border:2px solid var(--ink);background:#fff;color:var(--ink);cursor:pointer}
+.subtabs button[aria-selected=true]{background:var(--ink);color:#fff}
+.tpl{display:grid;grid-template-columns:230px minmax(0,1fr);gap:28px;align-items:start}
+.tpl-list{display:flex;flex-direction:column;gap:6px}
+.tpl-list button{font:inherit;font-weight:700;font-size:14px;text-align:left;padding:10px 14px;border-radius:10px;border:0;background:transparent;color:var(--ink);cursor:pointer}
+.tpl-list button:hover{background:#F0EEEB}
+.tpl-list button[aria-current=true]{background:var(--ink);color:#fff}
+.tpl-list .edited{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:#FFF1D6;color:#5A3A00}
+.tpl-main h2{margin:0 0 2px}
+.tpl-main .fld{margin-bottom:14px}
+.tpl-main textarea{min-height:190px;font-family:inherit}
+.ph{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}
+.ph button{font:12px ui-monospace,Menlo,Consolas,monospace;padding:4px 10px;border:1px solid var(--ink);border-radius:999px;background:#fff;color:var(--ink);cursor:pointer}
+.ph button:hover{background:#F0EEEB}
+.ph button[disabled]{opacity:.45;cursor:not-allowed}
+.preview{background:#EEEDEB;border-radius:10px;margin:16px 0 0;overflow:hidden}
+.preview iframe{display:block;width:100%;height:540px;border:0;background:transparent}
+.tpl-actions{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 0}
+@media(max-width:780px){.tpl{grid-template-columns:1fr}.tpl-list{flex-direction:row;flex-wrap:wrap}}
+</style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -16,6 +38,11 @@
     <h1>Notifications</h1>
     <p class="sub">Choose who is emailed when a student submits a form. Make groups of addresses (for example Financial Aid Advisors, Program Administrators, a VA desk), then choose which groups hear about each form.</p>
     <div id="errs"></div>
+    <div class="subtabs" role="tablist" aria-label="Notification settings">
+      <button type="button" role="tab" id="tabBtnR" aria-selected="true" aria-controls="tabRecipients">Recipients</button>
+      <button type="button" role="tab" id="tabBtnT" aria-selected="false" aria-controls="tabTemplates">Email templates</button>
+    </div>
+    <section id="tabRecipients" role="tabpanel" aria-labelledby="tabBtnR">
     <div class="card" id="switchCard"></div>
     <h2>Email groups</h2>
     <div id="groups"></div>
@@ -29,6 +56,14 @@
       <button class="btn" id="save" type="button">Save</button> <span id="dirty" class="muted small" role="status" aria-live="polite"></span>
     </div>
     <p class="hint">Staff emails never include the student’s name or ID. They say a submission arrived and point staff to the console, where access is controlled by role.</p>
+    </section>
+    <section id="tabTemplates" role="tabpanel" aria-labelledby="tabBtnT" hidden>
+      <p class="sub">Change the wording of any email the site sends. Placeholders like {{reference}} are replaced with real details. Everything you type is treated as plain text. The preview uses sample details and the saved logo and colors.</p>
+      <div id="terrs"></div>
+      <div class="tpl"><div class="tpl-list" id="tplList" role="group" aria-label="Emails"></div><div class="tpl-main" id="tplMain"><p class="muted">Loading…</p></div></div>
+      <div class="sticky" style="margin-top:24px"><button class="btn" id="tsave" type="button">Save changes to templates</button> <span id="tdirty" class="muted small" role="status" aria-live="polite"></span></div>
+      <p class="hint" id="tinfo"></p>
+    </section>
   </main>
 </div>
 <script src="../../assets/admin.js?v=20261104"></script>
@@ -165,9 +200,112 @@
       if(e&&e.error==='invalid_config')showErrors(e.errors);else ADM.toast(ADM.errText(e),true);
     });
   });
+
+  /* ---- tabs and email templates ---- */
+  var T=null,DR={},cur=null,focusEl=null,pvTimer=null,pvSeq=0,tloaded=false;
+  var FIELDS=['subject','heading','message','button'],LABEL={subject:'Subject line',heading:'Heading in the email',message:'Message',button:'Button text'};
+  function tChanged(id){var t=T.templates.filter(function(x){return x.id===id})[0];return FIELDS.some(function(k){return (DR[id][k]||'')!==(t.current[k]||'')})}
+  function anyT(){return T&&T.templates.some(function(t){return tChanged(t.id)})}
+  function tMark(){var d=anyT();$('#tdirty').textContent=d?'Unsaved changes':'';$('#tsave').disabled=!d||!T.canManage;drawTplList()}
+  window.addEventListener('beforeunload',function(e){if(anyT()){e.preventDefault();e.returnValue=''}});
+  function showTab(which){
+    var t=which==='templates';
+    $('#tabRecipients').hidden=t;$('#tabTemplates').hidden=!t;
+    $('#tabBtnR').setAttribute('aria-selected',String(!t));$('#tabBtnT').setAttribute('aria-selected',String(t));
+    if(t&&!tloaded){tloaded=true;loadTemplates().catch(function(e){tloaded=false;$('#tplMain').textContent='';$('#tplMain').appendChild(el('div','banner bad',e&&e.error==='not_found'?'This needs a newer Worker (check /api/version).':ADM.errText(e)))})}
+    try{history.replaceState(null,'',t?'#templates':location.pathname+location.search)}catch(x){}
+  }
+  $('#tabBtnR').addEventListener('click',function(){showTab('recipients')});
+  $('#tabBtnT').addEventListener('click',function(){showTab('templates')});
+  function loadTemplates(){
+    return ADM.api('/api/admin/notifications/templates').then(function(j){
+      T=j;DR={};j.templates.forEach(function(t){DR[t.id]=JSON.parse(JSON.stringify(t.current))});
+      if(!cur||!DR[cur])cur=j.templates[0].id;
+      drawTplList();drawEditor();tMark();
+      $('#tinfo').textContent=j.updatedBy?'Last saved by '+j.updatedBy+' on '+ADM.fmt(j.updatedAt)+'.':'Nothing has been changed yet: every email uses its original wording.';
+      if(!j.canManage)$('#tabTemplates .sub').appendChild(document.createTextNode(' You can look but not change these (you need the \u201cChange email recipients\u201d permission).'));
+    });
+  }
+  function drawTplList(){
+    var host=$('#tplList');if(!T)return;host.textContent='';
+    T.templates.forEach(function(t){
+      var b=el('button',null,t.label);b.type='button';if(t.id===cur)b.setAttribute('aria-current','true');
+      if(tChanged(t.id))b.appendChild(el('span','edited','edited'));
+      b.addEventListener('click',function(){cur=t.id;drawTplList();drawEditor()});host.appendChild(b);
+    });
+  }
+  function drawEditor(){
+    var t=T.templates.filter(function(x){return x.id===cur})[0],d=DR[cur],host=$('#tplMain'),ro=!T.canManage;host.textContent='';
+    host.appendChild(el('h2',null,t.label));host.appendChild(el('p','muted small','Sent to: '+t.sentTo));
+    var inputs={};
+    FIELDS.forEach(function(k){
+      if(k==='button'&&!t.hasButton)return;
+      var c=k==='message'?el('textarea'):el('input');if(k!=='message')c.type='text';
+      c.value=d[k]||'';c.disabled=ro;c.maxLength={subject:200,heading:120,message:4000,button:40}[k];c.setAttribute('spellcheck','true');
+      c.addEventListener('input',function(){d[k]=c.value;tMark();schedulePreview()});c.addEventListener('focus',function(){focusEl={k:k,c:c}});
+      inputs[k]=c;
+      host.appendChild(ADM.field(LABEL[k],c,k==='message'?'Blank lines start a new paragraph. A line that only contains empty placeholders is left out.':(k==='button'?'Leave empty for no button. The button opens the staff console.':null),'tf_'+k));
+    });
+    focusEl={k:'message',c:inputs.message};
+    host.appendChild(el('p',null,'Insert a placeholder')).style.cssText='font-weight:700;margin:6px 0 0';
+    var ph=el('div','ph');
+    t.placeholders.forEach(function(p){
+      var b=el('button',null,'{{'+p.key+'}}');b.type='button';b.title=p.desc+(p.html?' (message only)':'');b.disabled=ro;b.setAttribute('aria-label','Insert '+p.key+': '+p.desc);
+      b.addEventListener('click',function(){
+        var f=focusEl&&inputs[focusEl.k]?focusEl:{k:'message',c:inputs.message};
+        if(p.html&&f.k!=='message'){f={k:'message',c:inputs.message}}
+        var c=f.c,s=c.selectionStart==null?c.value.length:c.selectionStart,e2=c.selectionEnd==null?s:c.selectionEnd,ins='{{'+p.key+'}}';
+        c.value=c.value.slice(0,s)+ins+c.value.slice(e2);c.focus();c.setSelectionRange(s+ins.length,s+ins.length);d[f.k]=c.value;focusEl=f;tMark();schedulePreview();
+      });
+      ph.appendChild(b);
+    });
+    host.appendChild(ph);
+    var acts=el('div','tpl-actions'),pv=el('button','btn','Preview'),ts=el('button','btn alt','Send a test to me'),rs=el('button','btn alt','Restore original wording');
+    [pv,ts,rs].forEach(function(b){b.type='button'});ts.disabled=ro;rs.disabled=ro;
+    pv.addEventListener('click',function(){preview()});
+    rs.addEventListener('click',function(){if(!window.confirm('Put the original wording back for \u201c'+t.label+'\u201d? It takes effect when you save.'))return;DR[cur]=JSON.parse(JSON.stringify(t.defaults));drawEditor();tMark();preview()});
+    var out=el('div');out.setAttribute('aria-live','polite');out.style.marginTop='12px';
+    ts.addEventListener('click',function(){
+      out.textContent='';ts.disabled=true;ts.textContent='Sending\u2026';
+      ADM.api('/api/admin/notifications/templates/test',{body:{id:cur,template:DR[cur]}}).then(function(r){
+        var txt=r.delivered?(r.attempts.length>1?'Resend didn\u2019t deliver it, so it was sent through the Power Automate flow to you.':'Sent to you through '+(r.via==='resend'?'Resend':'the Power Automate flow')+'. Check your inbox (and the spam folder).'):'Not delivered. '+r.attempts.map(function(a){return (a.via==='resend'?'Resend':'The flow')+': '+(a.error||'failed')+'.'}).join(' ');
+        out.appendChild(el('div','banner '+(r.delivered?(r.attempts.length>1?'warn':'ok'):'bad'),txt));
+      }).catch(function(e){
+        if(e&&e.error==='invalid_template')showTplErrors(e.errors);
+        else out.appendChild(el('div','banner bad',e&&e.error==='rate_limited'?'You\u2019ve sent the most tests allowed ('+e.limit+' in '+e.minutes+' minutes). Try again in a few minutes.':ADM.errText(e)));
+      }).then(function(){ts.disabled=ro;ts.textContent='Send a test to me'});
+    });
+    acts.appendChild(pv);acts.appendChild(ts);acts.appendChild(rs);host.appendChild(acts);host.appendChild(out);
+    var box=el('div','preview'),fr=el('iframe');fr.id='pvFrame';fr.title='Preview of the email';fr.setAttribute('sandbox','');box.appendChild(fr);host.appendChild(box);
+    preview();
+  }
+  function showTplErrors(list){
+    var box=$('#terrs');box.textContent='';if(!list||!list.length)return;
+    var b=el('div','errs');b.setAttribute('role','alert');b.appendChild(el('strong',null,'Fix these first:'));var u=el('ul');list.forEach(function(e){u.appendChild(el('li',null,e.message))});b.appendChild(u);box.appendChild(b);b.scrollIntoView({block:'center'});
+  }
+  function schedulePreview(){clearTimeout(pvTimer);pvTimer=setTimeout(preview,600)}
+  function preview(){
+    var seq=++pvSeq,id=cur;
+    ADM.api('/api/admin/notifications/templates/preview',{body:{id:id,template:DR[id]}}).then(function(r){
+      if(seq!==pvSeq)return;var f=$('#pvFrame');if(!f)return;$('#terrs').textContent='';
+      f.srcdoc='<!doctype html><html><body style="margin:0">'+'<div style="font:13px Arial;color:#5C5650;padding:12px 16px">Subject: <strong style="color:#231F20">'+r.subject.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</strong></div>'+r.html+'</body></html>';
+    }).catch(function(e){if(seq!==pvSeq)return;if(e&&e.error==='invalid_template')showTplErrors(e.errors);else ADM.toast(ADM.errText(e),true)});
+  }
+  $('#tsave').addEventListener('click',function(){
+    $('#terrs').textContent='';$('#tsave').disabled=true;$('#tdirty').textContent='Saving\u2026';
+    ADM.api('/api/admin/notifications/templates',{body:{baseVersion:T.version,templates:DR}}).then(function(j){
+      T=j;DR={};j.templates.forEach(function(t){DR[t.id]=JSON.parse(JSON.stringify(t.current))});drawTplList();drawEditor();tMark();ADM.toast('Saved.');
+      $('#tinfo').textContent='Last saved by '+j.updatedBy+' on '+ADM.fmt(j.updatedAt)+'.';
+    }).catch(function(e){
+      $('#tdirty').textContent='Not saved';$('#tsave').disabled=false;
+      if(e&&e.error==='invalid_template')showTplErrors(e.errors);
+      else if(e&&e.error==='stale')ADM.toast('Someone else saved these just now. Reload the page and apply your changes again.',true);
+      else ADM.toast(ADM.errText(e),true);
+    });
+  });
   ADM.init({page:'notifications',need:null}).then(function(){
     if(!(ADM.can('notifications.view')||ADM.can('notifications.manage'))){var m=$('main');m.textContent='';m.appendChild(el('h1',null,'No access to this area'));m.appendChild(el('p','sub','Your role doesn\u2019t include Notifications.'));return}
-    return load();
+    var p=load();if(location.hash==='#templates')showTab('templates');return p;
   }).catch(function(e){if(e&&!e.auth&&!e.forbidden)ADM.toast(ADM.errText(e),true)});
 })();
 </script>
