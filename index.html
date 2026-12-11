@@ -52,6 +52,9 @@ h2.section{font:400 clamp(26px,4vw,34px)/1.1 var(--display);margin:0 0 8px}
 @media(max-width:520px){.form-card{grid-template-columns:1fr}.form-card img{width:64px}}
 .more{border:2px dashed var(--line);border-radius:12px;padding:24px;color:var(--muted);display:flex;align-items:center}
 
+.site-banner{padding:12px 24px;text-align:center;font-weight:700;font-size:17px;background:#E7F3F7;color:#17394A;border-bottom:2px solid #54ADC3}
+.site-banner.warning{background:#FFF1D6;color:#5A3A00;border-bottom-color:#F9A03C}
+.form-card .closed{margin:0;color:var(--muted);font-weight:700}
 .help{background:var(--surface);border-radius:12px;padding:32px;margin-bottom:48px;display:grid;gap:24px;grid-template-columns:1fr}
 @media(min-width:720px){.help{grid-template-columns:1.2fr 1fr}}
 .help h2{font:400 26px/1.1 var(--display);margin:0 0 8px}
@@ -67,6 +70,7 @@ footer .row{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;a
 </head>
 <body>
 <div class="bar" aria-hidden="true"><i class="h-orange"></i><i class="h-green"></i><i class="h-gold"></i><i class="h-blue"></i></div>
+<div class="site-banner" id="siteBanner" role="status" hidden></div>
 <div class="wrap">
   <header class="top">
     <a href="./" aria-label="Lorenzo Walker Technical College Financial Aid home"><span class="logo" role="img" aria-label="Lorenzo Walker Technical College"></span></a>
@@ -81,14 +85,14 @@ footer .row{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;a
     <section class="hero" aria-labelledby="pageTitle">
       <div>
         <h1 id="pageTitle">Financial Aid</h1>
-        <p>Forms and help for paying for your program at Lorenzo Walker Technical College. Pick the form you need to get started.</p>
+        <p id="heroIntro">Forms and help for paying for your program at Lorenzo Walker Technical College. Pick the form you need to get started.</p>
       </div>
       <div class="hero-art" aria-hidden="true"></div>
     </section>
 
     <section aria-labelledby="formsTitle">
       <h2 class="section" id="formsTitle">Student forms</h2>
-      <p class="section-sub">Complete a form online and the Financial Aid Office will receive it right away. You’ll get a reference number to keep.</p>
+      <p class="section-sub" id="formsSub">Complete a form online and the Financial Aid Office will receive it right away. You’ll get a reference number to keep.</p>
       <div class="forms" id="forms">
         <noscript><div class="form-card"><div><h3>Financial Options &amp; Payment Responsibility</h3><p>Tell us how you plan to pay for your program.</p><a class="btn" href="forms/financial-responsibility/">Start the form</a></div></div></noscript>
       </div>
@@ -97,19 +101,19 @@ footer .row{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;a
     <section class="help" aria-labelledby="helpTitle">
       <div>
         <h2 id="helpTitle">Questions about paying for school?</h2>
-        <p>Stop by or call the Financial Aid Office. We can help you find scholarships, grants and other funding, and confirm what is on file for you.</p>
+        <p id="helpText">Stop by or call the Financial Aid Office. We can help you find scholarships, grants and other funding, and confirm what is on file for you.</p>
       </div>
       <dl>
-        <dt>Visit</dt><dd>3702 Estey Avenue<br>Naples, FL 34104</dd>
-        <dt>Call</dt><dd><a href="tel:+12393770900">239-377-0900</a></dd>
-        <dt>Hours</dt><dd>Mon&ndash;Fri, 7:00 a.m.&ndash;3:00 p.m.</dd>
+        <dt>Visit</dt><dd id="helpAddr">3702 Estey Avenue<br>Naples, FL 34104</dd>
+        <dt>Call</dt><dd id="helpPhone"><a href="tel:+12393770900">239-377-0900</a></dd>
+        <dt>Hours</dt><dd id="helpHours">Mon&ndash;Fri, 7:00 a.m.&ndash;3:00 p.m.</dd>
       </dl>
     </section>
   </main>
 
   <footer>
     <div class="row">
-      <span>Lorenzo Walker Technical College &middot; Financial Aid Office</span>
+      <span id="footText">Lorenzo Walker Technical College &middot; Financial Aid Office</span>
       <span class="prog-icons" aria-hidden="true"><img alt="" src="assets/lwtc-bubble-orange.png"><img alt="" src="assets/lwtc-bubble-green.png"><img alt="" src="assets/lwtc-bubble-gold.png"><img alt="" src="assets/lwtc-bubble-blue.png"></span>
       <a href="staff/">Staff sign in</a>
     </div>
@@ -120,27 +124,57 @@ footer .row{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;a
 <script>
 (function(){
   var box=document.getElementById('forms');
-  var list=window.LWTC_FORMS||[];
   var bubbles={orange:1,green:1,gold:1,blue:1};
-  if(!list.length)return;
-  box.innerHTML='';
-  list.forEach(function(f){
-    var card=document.createElement('article');card.className='form-card';
-    var img=document.createElement('img');img.alt='';img.setAttribute('aria-hidden','true');
-    img.src='assets/lwtc-bubble-'+(bubbles[f.bubble]?f.bubble:'blue')+'.png';
-    var body=document.createElement('div');
-    var h=document.createElement('h3');h.textContent=f.title;
-    var p=document.createElement('p');p.textContent=f.description;
-    var meta=document.createElement('ul');meta.className='meta';
-    if(f.audience){var a=document.createElement('li');a.textContent=f.audience;meta.appendChild(a)}
-    if(f.minutes){var m=document.createElement('li');m.textContent='About '+f.minutes+' minutes';meta.appendChild(m)}
-    var go=document.createElement('a');go.className='btn';go.href=f.path;go.textContent='Start the form';
-    go.setAttribute('aria-label','Start the form: '+f.title);
-    [h,p,meta,go].forEach(function(n){body.appendChild(n)});
-    card.appendChild(img);card.appendChild(body);box.appendChild(card);
-  });
-  var more=document.createElement('div');more.className='more';more.textContent='More forms will be added here as they become available.';
-  box.appendChild(more);
+  function $(id){return document.getElementById(id)}
+  function draw(list){
+    if(!list.length)return;
+    box.textContent='';
+    list.forEach(function(f){
+      var card=document.createElement('article');card.className='form-card';
+      var img=document.createElement('img');img.alt='';img.setAttribute('aria-hidden','true');
+      img.src='assets/lwtc-bubble-'+(bubbles[f.bubble]?f.bubble:'blue')+'.png';
+      var body=document.createElement('div');
+      var h=document.createElement('h3');h.textContent=f.title;
+      var p=document.createElement('p');p.textContent=f.description;
+      var meta=document.createElement('ul');meta.className='meta';
+      if(f.audience){var a=document.createElement('li');a.textContent=f.audience;meta.appendChild(a)}
+      if(f.minutes){var m=document.createElement('li');m.textContent='About '+f.minutes+' minutes';meta.appendChild(m)}
+      [h,p,meta].forEach(function(n){body.appendChild(n)});
+      if(f.open===false){var c=document.createElement('p');c.className='closed';c.textContent=f.closedMessage||'This form isn\u2019t accepting submissions right now.';body.appendChild(c)}
+      else{var go=document.createElement('a');go.className='btn';go.href=f.path;go.textContent='Start the form';go.setAttribute('aria-label','Start the form: '+f.title);body.appendChild(go)}
+      card.appendChild(img);card.appendChild(body);box.appendChild(card);
+    });
+  }
+  // First paint: the built-in list. Then whatever the administrators have set up replaces it.
+  draw(window.LWTC_FORMS||[]);
+  function more(t){var old=box.querySelector('.more');if(old)old.remove();if(t){var m=document.createElement('div');m.className='more';m.textContent=t;box.appendChild(m)}}
+  more('More forms will be added here as they become available.');
+  if(location.protocol==='file:'||!window.fetch)return;
+  fetch('/api/site',{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null}).then(function(j){
+    if(!j||!j.ok)return;
+    var h=j.home||{};
+    if(h.title){$('pageTitle').textContent=h.title;document.title=h.title+' | Lorenzo Walker Technical College'}
+    $('heroIntro').textContent=h.intro||'';$('heroIntro').hidden=!h.intro;
+    if(h.formsTitle)$('formsTitle').textContent=h.formsTitle;
+    $('formsSub').textContent=h.formsIntro||'';$('formsSub').hidden=!h.formsIntro;
+    $('helpTitle').textContent=h.helpTitle||'';$('helpText').textContent=h.helpText||'';
+    if(Array.isArray(j.forms))draw(j.forms);
+    more(h.moreText);
+    var o=j.office||{};
+    var box2=document.querySelector('header.top .office');
+    if(box2&&o.name){
+      box2.textContent='';var st=document.createElement('strong');st.textContent=o.name;box2.appendChild(st);box2.appendChild(document.createElement('br'));
+      box2.appendChild(document.createTextNode([o.address1,o.address2].filter(Boolean).join(', ')));box2.appendChild(document.createElement('br'));
+      if(o.phone){var a=document.createElement('a');a.href='tel:'+o.phone.replace(/[^\d+]/g,'');a.textContent=o.phone;box2.appendChild(a)}
+      if(o.hours)box2.appendChild(document.createTextNode(' \u00b7 '+o.hours));
+      var ad=$('helpAddr');ad.textContent='';ad.appendChild(document.createTextNode(o.address1||''));if(o.address2){ad.appendChild(document.createElement('br'));ad.appendChild(document.createTextNode(o.address2))}
+      var ph=$('helpPhone');ph.textContent='';if(o.phone){var a2=document.createElement('a');a2.href='tel:'+o.phone.replace(/[^\d+]/g,'');a2.textContent=o.phone;ph.appendChild(a2)}
+      $('helpHours').textContent=o.hours||'';
+    }
+    if(j.footer&&j.footer.text)$('footText').textContent=j.footer.text;
+    var bn=$('siteBanner');
+    if(j.banner&&j.banner.text){bn.textContent=j.banner.text;bn.className='site-banner'+(j.banner.level==='warning'?' warning':'');bn.hidden=false}else bn.hidden=true;
+  }).catch(function(){});
 })();
 </script>
 </body>

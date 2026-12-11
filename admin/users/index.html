@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Users & access | LWTC Financial Aid</title><meta name="robots" content="noindex">
 <link rel="icon" type="image/png" href="../../assets/fav.png">
-<link rel="stylesheet" href="../../assets/brand-fonts.css"><link rel="stylesheet" href="../../assets/admin.css?v=20261030">
+<link rel="stylesheet" href="../../assets/brand-fonts.css"><link rel="stylesheet" href="../../assets/admin.css?v=20261210">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -192,10 +192,30 @@
       else if(g.error){c.appendChild(el('div','banner warn','Cloudflare didn\u2019t answer ('+g.error+'). Check the API token\u2019s permissions.'))}
       else{
         if(g.name)c.appendChild(el('p','muted','Access group: '+g.name));
+        if(g.warning)c.appendChild(el('div','banner warn',g.warning));
         [['Allowed',g.include],['Always excluded',g.exclude],['Also required',g.require]].forEach(function(x){if(!x[1]||!x[1].length)return;c.appendChild(el('h4',null,x[0]));var ch=el('div','chips');x[1].forEach(function(v){ch.appendChild(el('span','chip',v))});c.appendChild(ch)});
       }
       host.appendChild(c);
     });
+    renderPasskeys(host);
+  }
+  function renderPasskeys(host){
+    var L=D.login||{},c=el('div','card');c.appendChild(el('h3',null,'Passkeys'));
+    c.appendChild(el('p','muted','Staff can sign in with a passkey (fingerprint, face, screen-lock PIN or a security key) instead of a one-time PIN. Passkeys are handled by Cloudflare Access when people sign in, so they work for the staff console and the Administration site without any change to roles. A passkey only proves who someone is; the roles on this page still decide what they can do.'));
+    if(!L.ok){
+      c.appendChild(el('div','banner warn',L.error==='not-configured'?'This page can\u2019t see Cloudflare\u2019s settings yet. Add CF_ACCOUNT_ID and CF_API_TOKEN to show whether passkeys are switched on.':'Cloudflare didn\u2019t answer ('+(L.error||'unknown')+'). The API token needs \u201cAccess: Organizations, Identity Providers, and Groups Read\u201d to show this.'));
+    }else{
+      var ok=L.passkeys.configured,b=el('div','banner '+(ok?'ok':'warn'),ok?'Passkeys are switched on as a login method in Cloudflare Access.'+(L.passkeys.autoPrompt?' Returning people are prompted for their passkey automatically.':''):'Passkeys are not switched on yet. An administrator can add them in Cloudflare Zero Trust (steps below).');c.appendChild(b);
+      if(ok){
+        if(L.appsError)c.appendChild(el('p','hint','Which applications accept them couldn\u2019t be checked ('+L.appsError+'). The token also needs \u201cAccess: Apps and Policies Read\u201d.'));
+        var ul=el('ul');(L.apps||[]).forEach(function(a){ul.appendChild(el('li',null,a.label+(a.name?' ('+a.name+')':'')+': '+(a.passkeys?'accepts passkeys':'does not accept passkeys yet. Add Passkeys under the application\u2019s Login methods.')))});if((L.apps||[]).length)c.appendChild(ul);
+      }
+      c.appendChild(el('p','hint','Other ways to sign in: '+(L.methods&&L.methods.length?L.methods.join(', '):'none listed')+'.'));
+    }
+    var dt=el('details'),sm=el('summary');sm.appendChild(el('strong',null,'How an administrator switches passkeys on'));dt.appendChild(sm);
+    var ol=el('ol');['In Cloudflare Zero Trust, open Integrations > Identity providers > Add an identity provider, choose Passkeys, optionally turn on \u201cAutomatically prompt on the login page\u201d, and save.','Open Access controls > Applications, edit the staff console application and the Administration site application, go to Login methods, and add Passkeys (unless \u201cAccept all available identity providers\u201d is on).','Staff then follow the steps on the passkey help page below. No change to this Worker is needed.'].forEach(function(t){ol.appendChild(el('li',null,t))});dt.appendChild(ol);c.appendChild(dt);
+    var a=el('p');var l=el('a',null,'Open the staff passkey help page');l.href='../../staff/passkeys/';a.appendChild(l);c.appendChild(a);
+    host.appendChild(c);
   }
 
   /* ---------- What can this person do? ---------- */
