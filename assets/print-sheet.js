@@ -225,20 +225,32 @@
       A(g1,E('div','p-sv sig',v.guardianSignature||''),E('span','p-sl','Parent / guardian signature'));A(g2,E('div','p-sv',fmtDate(v.guardianDate)),E('span','p-sl','Date'));A(s3,g1,g2);A(p,s3);
     }
     var foot=footer(office,meta.note,'');foot.className+=' flowfoot';A(p,foot);
+    // every printed page gets its top and bottom margin from a repeating header and footer row
+    var tbl=E('table','p-flowtbl'),th=E('thead'),trh=E('tr'),tdh=E('td','sp-t'),tb=E('tbody'),trb=E('tr'),tdb=E('td'),tf=E('tfoot'),trf=E('tr'),tdf=E('td','sp-b');
+    while(p.firstChild)tdb.appendChild(p.firstChild);
+    A(trh,tdh);A(th,trh);A(trb,tdb);A(tb,trb);A(trf,tdf);A(tf,trf);A(tbl,th,tb,tf);A(p,tbl);
     A(sheet,p);return sheet;
   }
 
   /* ---------- fit, print ---------- */
   // If an administrator's content makes a page longer than the paper, shrink that page a little (never below 78%).
   function fit(){
-    var pages=[].slice.call(document.querySelectorAll('#printSheet .pp:not(.flow)'));
-    pages.forEach(function(p){
-      p.style.zoom='';
-      var f=p.querySelector('.p-foot');if(!f)return;
-      var top=p.getBoundingClientRect().top,foot=f.getBoundingClientRect().top-top-6,last=0;
-      [].forEach.call(p.children,function(c){if(c!==f)last=Math.max(last,c.getBoundingClientRect().bottom-top)});
-      if(last>foot){var z=Math.max(0.78,foot/last);p.style.zoom=String(z);}
-    });
+    // The sheet is hidden on screen, so show it off-screen (same width as the paper) to measure real heights.
+    var r=root(),saved=r.getAttribute('style');
+    r.style.cssText='display:block;position:absolute;left:-9999px;top:0;visibility:hidden';
+    try{
+      [].slice.call(r.querySelectorAll('.pp:not(.flow)')).forEach(function(p){
+        var f=p.querySelector('.p-foot'),body=p.querySelector('.pp-body');
+        if(!f)return;
+        if(!body){body=E('div','pp-body');[].slice.call(p.children).forEach(function(c){if(c!==f)body.appendChild(c)});p.insertBefore(body,f)}
+        body.style.zoom='';
+        var top=p.getBoundingClientRect().top;if(!p.getBoundingClientRect().height)return;
+        var foot=f.getBoundingClientRect().top-top-6,last=0;
+        [].forEach.call(body.children,function(c){last=Math.max(last,c.getBoundingClientRect().bottom-top)});
+        // only the content shrinks, so the footer always stays at the bottom of the page
+        if(last>foot&&last>0){body.style.zoom=String(Math.max(0.78,foot/last))}
+      });
+    }finally{if(saved==null)r.removeAttribute('style');else r.setAttribute('style',saved)}
   }
   function fill(v,meta,generic){
     var r=root();r.textContent='';meta=meta||{};
